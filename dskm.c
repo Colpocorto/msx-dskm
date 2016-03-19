@@ -1,4 +1,4 @@
-/* @Todo: implement error checking when adding files
+ /* @Todo: implement error checking when adding files
  * 
  * @Todo: implement undelete command
  * 
@@ -25,6 +25,7 @@
 #include <sys/stat.h>
 #include <time.h>
 #include <unistd.h>
+#include <sys/utime.h>
 
 #if defined (__unix__) || defined (__APPLE__) || defined (__linux__) || defined (__gnu_linux__)
 #define path_separator "/"
@@ -36,12 +37,15 @@ typedef struct stat st_stat;
 #define opendir(x) _opendir(x)
 #define path_separator "\\"
 #define readdir(x) _readdir(x)
+#define regfree(x) _regfree(x)
 #define strdup(x) _strdup(x)
 #define stat(x,y) _stat(x,y)
 #define strcasecmp(x,y) _strcasecmp(x,y)
-#define regfree(x) _regfree(x)
+#define utimbuf _utimbuf
+#define utime(x,y) _utime(x,y)
 #define REG_ICASE _REG_ICASE
 #define REG_NOSUB _REG_NOSUB
+
 typedef struct _dirent st_dirent;
 typedef struct _stat st_stat;
 #endif
@@ -120,7 +124,7 @@ struct boot_sector_dos2 {
     byte jmp[3];
     byte vol_name[8];
     struct BPB bpb;
-    byte jmp_boot_code[2]; //always should be [0x18,0x10]
+    byte jmp_boot_code[2]; //always should be {0x18,0x10}
     byte dos2_vol_signature[6]; //always should be "VOL_ID"
     byte undel_flag;
     byte serial[4];
@@ -452,13 +456,14 @@ char *print_filename(struct file_entry *f);
 int populate_file_args(char *argv[], int argc, char *fargs[]);
 int populate_option_args(char *argv[], int argc, struct dsk_options *o);
 struct msx_disk read_dsk(char *file_name);
-char * read_mod_date(struct file_entry * den);
-char * read_mod_time(struct file_entry * den);
+char * format_mod_date(struct tm *st);
+char * format_mod_time(struct tm *st);
 struct file_entry *search_file(struct file_entry *files[], int count, char *file_name);
 void set_fat12_cluster(int cluster, int value, byte *fat);
 void set_filename_str(char *dosname, struct file_entry *file);
 void set_unsigned_16bit(int value, byte *p);
 void set_unsigned_32bit(int value, byte *p);
+void timestamp_to_tm(struct tm *st, struct file_entry *fe);
 void title(void);
 void usage(void);
 char *wildcard_to_regex(char *pattern);
@@ -724,12 +729,13 @@ bool is_valid_83(char *filename) {
 }
 
 void list_files(char *filename, char *filelist[], int filecount, struct dsk_options *o) {
+
     if (access(filename, F_OK)) {
         printf("Error: DSK file does not exist.\n\n");
         return;
     }
 
-    int count = 0;
+    int count = 0;		
     struct msx_disk dsk = read_dsk(filename);
 
     if (dsk.buffer == NULL) {
@@ -741,6 +747,8 @@ void list_files(char *filename, char *filelist[], int filecount, struct dsk_opti
 
     struct file_entry * files[get_unsigned_16bit(dsk.bpb->root_entries)];
     int no_of_files = get_files(files, dsk.directory);
+	
+	struct tm st;
 
     for (int i = 0; i < no_of_files; i++) {
         char *name = get_filename_str(files[i]->filename, files[i]->ext);
@@ -748,7 +756,8 @@ void list_files(char *filename, char *filelist[], int filecount, struct dsk_opti
         if (multipattern_matches(filelist, filecount, name)) {
 
             count++;
-            printf("%s%.*s\t%6d%s%s  %s\n", name, (int) (12 - strlen(name)), "           ", get_unsigned_32bit(files[i]->size),"        ", read_mod_date(files[i]),read_mod_time(files[i]));
+			timestamp_to_tm(&st,files[i]);
+            printf("%s%.*s\t%6d%s%s  %s\n", name, (int) (12 - strlen(name)), "           ", get_unsigned_32bit(files[i]->size),"        ", format_mod_date(&st),format_mod_time(&st));
         }
 
     }
@@ -1134,11 +1143,21 @@ bool pattern_matches(char *filename, char *mask) {
 
 }
 
+/*
+* Extracts a file to disk.
+*
+* struct msx_disk *dsk is a pointer to the DSK containing files
+* struct file_entry *file is a pointer to the file inside the DSK image
+* char *dosname is the name of the extracted file as written after extraction
+*/
 void extract_file(struct msx_disk *dsk, struct file_entry *file, char *dosname) {
 
     if (!(file->attrib & 0x18)) { //process if not SUBDIR (0x10) or VOLUME NAME (0x08))
 
-        int chain[((dsk->dt) == double_sided ? DS_SIZE : SS_SIZE) / (get_unsigned_16bit(dsk->bpb->bytes_per_sector) * dsk->bpb->sectors_per_cluster)];
+  		//prepare the chain for maximum size in clusters (depending on the disk size)      
+		int chain[((dsk->dt) == double_sided ? DS_SIZE : SS_SIZE) / (get_unsigned_16bit(dsk->bpb->bytes_per_sector) * dsk->bpb->sectors_per_cluster)];
+
+		//populate the array with the chain of clusters
         int count = get_fat_chain(dsk->fat, chain, get_unsigned_16bit(file->start_cluster), 0);
 
         int bytes_per_cluster = get_unsigned_16bit(dsk->bpb->bytes_per_sector) * dsk->bpb->sectors_per_cluster;
@@ -1171,6 +1190,18 @@ void extract_file(struct msx_disk *dsk, struct file_entry *file, char *dosname) 
             printf("\n");
             fflush(f);
             fclose(f);
+
+			//set date
+			
+			struct utimbuf nt;
+			struct tm st;
+			
+			timestamp_to_tm(&st, file);
+
+			nt.modtime = mktime(&st);
+			nt.actime = nt.modtime;
+
+			utime(dosname, &nt);
 
         } else {
 
@@ -1607,42 +1638,58 @@ int get_mod_time(char *file_name)
 		t_info = localtime(&st.st_mtime);
 
 		return ((t_info->tm_hour & 0x1f) << 11) + (((t_info->tm_min) & 0x3f) << 5) + ((t_info->tm_sec /2) & 0x1f);
-			//st.st_mtime;
 	}
 }
-char * read_mod_date(struct file_entry * den)
+
+void timestamp_to_tm(struct tm *st, struct file_entry *fe){
+	
+	int date = get_unsigned_16bit(fe->last_mod_date);
+	
+	st->tm_year =  80+((date & 0xfe00) >> 9);
+	st->tm_mon = ((date & 0x01e0) >> 5)-1; 
+	st->tm_mday = date & 0x001f;
+
+	int t = get_unsigned_16bit(fe->last_mod_time);
+
+	st->tm_hour = ((t & 0xf800) >> 11);
+	st->tm_min = (t & 0x07e0) >> 5;   
+	st->tm_sec = (t & 0x001f) * 2;
+
+}
+
+char * format_mod_date(struct tm *st)
 {
 	char * output = malloc(11);
 
 	if (output != NULL)
 	{
 
-		int date = get_unsigned_16bit(den->last_mod_date);
+		/*int date = get_unsigned_16bit(den->last_mod_date);
 
 		int year = 1980 +( (date & 0xfe00) >> 9);
 		int month = (date & 0x01e0) >> 5;
-		int day = date & 0x001f;
+		int day = date & 0x001f;*/
 
-		sprintf(output,"%4d-%02d-%02d", year, month, day);
+		sprintf(output,"%4d-%02d-%02d", 1900+st->tm_year, st->tm_mon+1, st->tm_mday);
 		return output;
 		
 	} else {
 		return NULL;
 	}
 }
-char * read_mod_time(struct file_entry * den)
+char * format_mod_time(struct tm *st)
 {
 	char * output = malloc(9);
 
 	if (output != NULL)
 	{
-		int ftime = get_unsigned_16bit(den->last_mod_time);
+		/*int ftime = get_unsigned_16bit(den->last_mod_time);
 
 		int hour = (ftime & 0xf800) >> 11;
 		int minutes = (ftime & 0x07e0) >> 5;   
 		 //int secs = (ftime & 0x001f) * 2;
-
-		sprintf(output,"%02d:%02d",hour,minutes);  //not showing secs
+*/
+		sprintf(output,"%02d:%02d",st->tm_hour,st->tm_min);  //not showing secs
 		return output;
 	} else
 	{

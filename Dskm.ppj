@@ -38,4 +38,6 @@ output\dskm.obj: \
 	dskm.c
 	$(CC) $(CCFLAGS) "$!" -Fo"$@"
 
+.EXCLUDEDFILES:
+
 .SILENT:
