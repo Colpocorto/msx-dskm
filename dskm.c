@@ -4,8 +4,6 @@
  * 
  * @Todo: implement quiet option 
  * 
- * @Todo: implement timestamp handling
- * 
  * @Todo: implement attribute handling
  * 
  * @Todo: implement VOL name changing
@@ -37,7 +35,7 @@ typedef struct stat st_stat;
 #define opendir(x) _opendir(x)
 #define path_separator "\\"
 #define readdir(x) _readdir(x)
-#define regfree(x) _regfree(x)
+#define regfree(x) _regfree(x) 
 #define strdup(x) _strdup(x)
 #define stat(x,y) _stat(x,y)
 #define strcasecmp(x,y) _strcasecmp(x,y)
@@ -55,7 +53,7 @@ typedef struct _stat st_stat;
 #define DS_SIZE 737280
 #define SS_SIZE 368640
 #define SEC_SIZE 512
-#define APP_VER 0.1
+#define APP_VER 0.8
 #define APP_TITLE "DSKM - MSX disk image manipulator"
 #define DEL_CHAR 0xe5
 
