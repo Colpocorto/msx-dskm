@@ -3,9 +3,9 @@
 	<category name="dskm.c">
 		<category name="Window">
 			<property name="Left" type="integer">-8</property>
-			<property name="Top" type="integer">-30</property>
-			<property name="Right" type="integer">982</property>
-			<property name="Bottom" type="integer">672</property>
+			<property name="Top" type="integer">-31</property>
+			<property name="Right" type="integer">848</property>
+			<property name="Bottom" type="integer">473</property>
 			<property name="Maximized" type="integer">1</property>
 			<property name="Active" type="integer">1</property>
 		</category>
