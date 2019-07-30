@@ -653,6 +653,15 @@ int add_file(struct msx_disk *dsk, char *filename, struct dsk_options *p)
 		return E_ADD_LONG_NAME;
 	}
 
+	//convert filename to uppercase
+	for (int i=0;filename[i];i++)
+	{
+		if (isalpha((byte)filename[i]))
+			filename[i] = toupper(filename[i]);
+			//((byte)filename[i]);
+	}
+
+
 	struct file_entry *files[get_unsigned_16bit(dsk->bpb->root_entries)];
 	struct file_entry *dir_file = NULL;
 	int free_clusters[dsk->data_clusters];
