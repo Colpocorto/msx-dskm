@@ -11,21 +11,9 @@
  * @Todo: support subdirectories (v2.0)
  * 
  */
-#include <dirent.h>
-#include <regex.h>
-#include <stdbool.h>
-#include <stdio.h>
-#include <stdlib.h>
-#include <string.h>
-#include <strings.h>
-#include <sys/stat.h>
-#include <time.h>
-#include <unistd.h>
-#include <sys/utime.h>
+
 
 #include "dskm.h"
-
-
 
 
 int main(int argc, char *argv[])
@@ -304,7 +292,7 @@ void set_filename_str(char *dosname, struct file_entry *file)
 		*dot = '\0';
 		memcpy(file->filename, dosname, dot - dosname);
 		char *end = memchr(dot + 1, '\0', 4);
-		memcpy(file->ext, dot + 1, end - dot);
+		memcpy(file->ext, dot + 1, end - dot - 1);
 
 	}
 	else
@@ -1612,7 +1600,7 @@ void title(void)
 	time(&t);
 	ti = localtime(&t);
 
-	printf("\n_/_/_/_/_/_/_/ %s %.1f JamSoft %d \\_\\_\\_\\_\\_\\_\\_\\_\n\n", APP_TITLE, APP_VER, ti->tm_year + 1900);
+	printf("\n_/_/_/_/_/_/_/ %s %s JamSoft %d \\_\\_\\_\\_\\_\\_\\_\\_\n\n", APP_TITLE, APP_VER, ti->tm_year + 1900);
 
 	return;
 }
