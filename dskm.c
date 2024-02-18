@@ -857,31 +857,49 @@ char *wildcard_to_regex(char *pattern)
 		int r = 0;
 		regstr[r++] = '^';
 
-		for (int i = 0; i < len; i++)
-		{
+        for (int i = 0; i < len; i++)
+        {
 
-			switch (*(pattern + i))
-			{
-				case '*':
-					regstr[r++] = '.';
-					regstr[r++] = '*';
-					break;
-				case '?':
-					regstr[r++] = '.';
-					break;
-				case '.':
-					regstr[r++] = '\\';
-					regstr[r++] = '.';
-					regstr[r++] = '*';
-					break;
-				default:
-					regstr[r++] = *(pattern + i);
+            switch (*(pattern + i))
+            {
+            case '*': //*  [^\.]+\.?
+                if (*(pattern + i + 1) == '.' && (i == (len - 1)))
+                {
+                    regstr[r++] = '[';
+                    regstr[r++] = '^';
+                    regstr[r++] = '\\';
+                    regstr[r++] = '.';
+                    regstr[r++] = ']';
+                    regstr[r++] = '+';
+                    regstr[r++] = '\\';
+                    regstr[r++] = '.';
+                    regstr[r++] = '?';
+                }
+                else
+                {
+                    regstr[r++] = '.';
+                    regstr[r++] = '*';
+                }
+                break;
+            case '?': //[^\.]
+                regstr[r++] = '[';
+                regstr[r++] = '^';
+                regstr[r++] = '\\';
+                regstr[r++] = '.';
+                regstr[r++] = ']';
+                break;
+            case '.': //\.
+                regstr[r++] = '\\';
+                regstr[r++] = '.';
+                break;
+            default:
+                regstr[r++] = *(pattern + i);
+            }
+        }
+        regstr[r++] = '$';
+        regstr[r] = '\0';
 
-			}
-		}
-		regstr[r] = '\0';
-
-		return regstr;
+        return regstr;
 
 	}
 	else
