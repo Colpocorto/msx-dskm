@@ -1,5 +1,4 @@
-/* @Todo: implement error checking when adding files
- * 
+/*
  * @Todo: implement undelete command
  * 
  * @Todo: implement quiet option 
@@ -18,22 +17,24 @@
 
 int main(int argc, char *argv[])
 {
+	dsk_options_t	opt;
+	int				filecount;
+	char			*fileList[MAX_ARGS];
+
 	title();
 
 	if (argc < 3)
 	{
-		usage();	//no parameters given
+		usage();	/* no parameters given */
 		return 0;
 	}
 
-	char *fileList[MAX_ARGS];
-	int filecount = populate_file_args(argv, argc, fileList);
+	filecount = populate_file_args(argv, argc, fileList);
 
-	struct dsk_options opt;
 	populate_option_args(argv, argc, &opt);
 
 	switch (*argv[1] | 0x20)
-	{	//force lower case
+	{	/* force lower case */
 
 		case 'a':
 			printf("Warning: adding operation will overwrite existing files.\n");
@@ -76,7 +77,7 @@ int main(int argc, char *argv[])
 				fileList[0] = "*.*";
 				filecount++;
 			}
-			list_files(argv[2], fileList, filecount, &opt);
+			list_files(argv[2], fileList, filecount);
 
 			break;
 		case 'm':
@@ -111,7 +112,7 @@ int main(int argc, char *argv[])
 
 			break;
 
-		//hidden command for debugging
+		/* hidden command for debugging */
 		case 'g':
 			printf("Match: %d\n\n", (int)is_valid_83(argv[2]));
 			break;
@@ -122,7 +123,7 @@ int main(int argc, char *argv[])
 			break;
 	}
 
-	return 0;	//exit with no errors
+	return 0;	/* exit with no errors */
 
 }
 
@@ -130,17 +131,18 @@ int populate_file_args(char *argv[], int argc, char *fargs[])
 {
 
 	int count = 0;
+	int i;
 
-	//argc[0]   executable path
-	//argc[1]   command
-	//argc[2]   dsk file
-	//argc[3..n]    params / options
+	/* argc[0]   executable path */
+	/* argc[1]   command */
+	/* argc[2]   dsk file */
+	/* argc[3..n]    params / options */
 
-	for (int i = 3; i < argc; i++)
+	for (i = 3; i < argc; i++)
 	{
 		if (*argv[i] != '-')
 		{
-			fargs[count++] = strdup(argv[i]);
+			fargs[count++] = _strdup(argv[i]);
 		}
 	}
 
@@ -148,24 +150,26 @@ int populate_file_args(char *argv[], int argc, char *fargs[])
 
 }
 
-int populate_option_args(char *argv[], int argc, struct dsk_options *o)
+int populate_option_args(char *argv[], int argc, dsk_options_t *o)
 {
 
 	int count = 0;
+	int i;
 
-	//argc[0]   executable path
-	//argc[1]   command
-	//argc[2]   dsk file
-	//argc[3..n]    params / options
+/*
+	argc[0]   executable path
+	argc[1]   command
+	argc[2]   dsk file
+	argc[3..n]    params / options
 
-	//default options
-
+	default options
+ */
 	o->version = MSXDOS1;
 	o->disk = single_sided;
 	o->confirm = false;
 	o->quiet = false;
 
-	for (int i = 3; i < argc; i++)
+	for (i = 3; i < argc; i++)
 	{
 
 		if (*argv[i] == '-')
@@ -192,12 +196,12 @@ int populate_option_args(char *argv[], int argc, struct dsk_options *o)
 	return count;
 }
 
-struct file_entry *search_file(struct file_entry *files[], int count, char *file_name)
+file_entry_t *search_file(file_entry_t *files[], int count, char *file_name)
 {
 	bool found = false;
 	int i;
 
-	//ignore directory portion
+	/* ignore directory portion */
 	char *name = strrchr(file_name, *path_separator);
 
 	if (name)
@@ -227,43 +231,53 @@ char *get_filename_str(byte *file, byte *ext)
 {
 
 	int pos = 0;
-	char *str = malloc(8 + 1 + 3 + 1);	//[8]'.'[3]\0
+	int i;
 
-	//copy filename (max. 8 chars)
-	for (int i = 0; (i < 8) && (file[i] != 0x20); i++, pos++)
+	char *str = malloc(8 + 1 + 3 + 1);	/* [8]'.'[3]\0 */
+
+	/* copy filename (max. 8 chars) */
+	for (i = 0; (i < 8) && (file[i] != 0x20); i++, pos++)
 	{
 		str[pos] = file[i];
 	}
 
-	//copy dot (.)
+	/* copy dot (.) */
 	if (ext[0] != 0x20)
 	{
 		str[pos++] = '.';
 	}
 
-	//copy ext (max. 3 chars)
-	for (int i = 0; (i < 3) && (ext[i] != 0x20); i++, pos++)
+	/* copy ext (max. 3 chars) */
+	for (i = 0; (i < 3) && (ext[i] != 0x20); i++, pos++)
 	{
 		str[pos] = ext[i];
 	}
 
-	//set end-of-string \0
+	/* set end-of-string \0 */
 	str[pos] = '\0';
 
 	return str;
 }
-
-void write_vol_name(char *dosname, struct file_entry *file)
+char *_strdup(const char *str1)
 {
+	size_t len = strlen(str1) + 1; /* save room for zero-termination */
+    char *newstr = malloc(len);
+    if (newstr != NULL)
+        memcpy(newstr, str1, len);
+    return newstr;
+}
+
+void write_vol_name(char *dosname, file_entry_t *file)
+{
+	int i = 0;
+
 	memset(file->filename,0x20,8);
 	memset(file->ext,0x20,3);
-		
-	int i = 0;
 
 	while (dosname[i])
 	{
 		file->filename[i] = dosname[i];
-		//printf("dosname: %c\n",*dosname);
+		/* printf("dosname: %c\n",*dosname); */
 		i++;
 		
 	}
@@ -271,34 +285,37 @@ void write_vol_name(char *dosname, struct file_entry *file)
 
 
 }
-void set_filename_str(char *dosname, struct file_entry *file)
+void set_filename_str(char *dosname, file_entry_t *file)
 {
+	char *name;
+	char *dot;
+	char *end;
 
-	memset(file->filename, 0x20, 8);	//space padding
+	memset(file->filename, 0x20, 8);	/* space padding */
 	memset(file->ext, 0x20, 3);
 
-	//ignore directory portion
-	char *name = strrchr(dosname, *path_separator);
+	/* ignore directory portion */
+	name = strrchr(dosname, *path_separator);
 
 	if (name)
 	{
 		dosname = name + 1;
 	}
 
-	char *dot = memchr(dosname, '.', 9);
+	dot = memchr(dosname, '.', 9);
 	if (dot)
 	{
 
 		*dot = '\0';
 		memcpy(file->filename, dosname, dot - dosname);
-		char *end = memchr(dot + 1, '\0', 4);
+		end = memchr(dot + 1, '\0', 4);
 		memcpy(file->ext, dot + 1, end - dot - 1);
 
 	}
 	else
 	{
 
-		char *end = memchr(dosname, '\0', 9);
+		end = memchr(dosname, '\0', 9);
 		memcpy(file->filename, dosname, end - dosname);
 	}
 
@@ -306,18 +323,20 @@ void set_filename_str(char *dosname, struct file_entry *file)
 
 bool is_valid_83(char *filename)
 {
+	char *name;
+	char *exp;
+	regex_t regex;
 
-	//ignore directory portion
-	char *name = strrchr(filename, *path_separator);
+	/* ignore directory portion */
+	name = strrchr(filename, *path_separator);
 
 	if (name)
 	{
 		filename = name + 1;
 	}
 
-	char *exp = "^[!#$%&'()\\^`{}~@!a-z0-9_\x80-\xff-]\\{1,8\\}\\(\\.[!#$%&'()\\^`{}~@!a-z0-9_\x80-\xff-]\\{0,3\\}\\)\\{0,1\\}$";
+	exp = "^[!#$%&'()\\^`{}~@!a-z0-9_\x80-\xff-]\\{1,8\\}\\(\\.[!#$%&'()\\^`{}~@!a-z0-9_\x80-\xff-]\\{0,3\\}\\)\\{0,1\\}$";
 
-	regex_t regex;
 	regcomp(&regex, exp, REG_ICASE);
 
 	return !regexec(&regex, filename, 0, NULL, 0);
@@ -325,7 +344,7 @@ bool is_valid_83(char *filename)
 }
 void change_vol_name(char *filename)
 {
-	struct msx_disk dsk = read_dsk(filename);
+	msx_disk_t dsk = read_dsk(filename);
 	
 	if (dsk.buffer == NULL)
 	{
@@ -334,12 +353,10 @@ void change_vol_name(char *filename)
 	else
 	{
 		char new_name[8+3+1];
-		char *old_name;
-		struct file_entry *vol = NULL;
+		char old_name[8+3+1];
+		file_entry_t *vol = NULL;
 
-		old_name = get_vol_name(&dsk);
-	
-		if (old_name != NULL)
+		if (get_vol_name(&dsk, old_name))
 		{
 			printf("Volume name is: %s\n",old_name);
 			vol = get_vol(&dsk);
@@ -364,11 +381,9 @@ void change_vol_name(char *filename)
 	};
 }
 
-char *get_vol_name(struct msx_disk *dsk)
+int get_vol_name(msx_disk_t *dsk, char *output)
 {
-	struct file_entry *vol = NULL;
-	
-	char *output = malloc(8+3+1);
+	file_entry_t *vol = NULL;
 
 	output[0] = '\0';
 
@@ -379,18 +394,20 @@ char *get_vol_name(struct msx_disk *dsk)
 		sprintf(output, "%.11s",vol->filename);
 	}
 
-	return output;
+	return vol != NULL;
 }
 
-struct file_entry *get_vol(struct msx_disk *dsk)
+file_entry_t *get_vol(msx_disk_t *dsk)
 {
 	bool found = false;
-	struct file_entry *result = NULL;
+	file_entry_t *result = NULL;
+	int i;
+	file_entry_t *files[MAX_ROOT_ENTRIES];
+	int no_of_files;
 
-	struct file_entry *files[get_unsigned_16bit(dsk->bpb->root_entries)];
-	int no_of_files = get_files(files, dsk->directory, true);
+	no_of_files = get_files(files, dsk->directory, true);
 
-	for (int i=0;(i<no_of_files) && !found;i++)
+	for (i = 0; (i < no_of_files) && !found; i++)
 	{
 		if (files[i]->attrib & ATTR_VOL){
 			result = files[i];
@@ -400,17 +417,25 @@ struct file_entry *get_vol(struct msx_disk *dsk)
 	return result;
 }
 
-void list_files(char *filename, char *filelist[], int filecount, struct dsk_options *o)
+void list_files(char *filename, char *filelist[], int filecount)
 {
+	int count;
+	msx_disk_t dsk;
+	char vol_name[8+3+1];
+	file_entry_t *files[MAX_ROOT_ENTRIES];
+	int no_of_files;
+	int i;
+	struct tm st;
+	int free_clusters[MAX_DATA_CLUSTERS];
 
+	count = 0;
 	if (access(filename, F_OK))
 	{
 		printf("Error: DSK file does not exist.\n\n");
 		return;
 	}
 
-	int count = 0;
-	struct msx_disk dsk = read_dsk(filename);
+	dsk = read_dsk(filename);
 
 	if (dsk.buffer == NULL)
 	{
@@ -419,52 +444,47 @@ void list_files(char *filename, char *filelist[], int filecount, struct dsk_opti
 	}
 
 	printf("OEM name: %.*s\n", 8, get_OEM_name(dsk.buffer));
-	char *vol_name = get_vol_name(&dsk);
-	if (*vol_name != '\0')
+	if (get_vol_name(&dsk, vol_name))
 	{
 		printf("Volume name: %s\n",vol_name);
 	}
 	printf("\n");
 
-	struct file_entry *files[get_unsigned_16bit(dsk.bpb->root_entries)];
-	int no_of_files = get_files(files, dsk.directory, false);
+	no_of_files = get_files(files, dsk.directory, false);
 
-	struct tm st;
-
-	for (int i = 0; i < no_of_files; i++)
+	for (i = 0; i < no_of_files; i++)
 	{
-
-
 			char *name = get_filename_str(files[i]->filename, files[i]->ext);
-
+			
 			if (multipattern_matches(filelist, filecount, name))
 			{
-
 				count++;
 				timestamp_to_tm(&st, files[i]);
 				printf("%s%.*s\t%6d%s%s  %s\n", name, (int)(12 - strlen(name)), "           ", get_unsigned_32bit(files[i]->size), "        ", format_mod_date(&st), format_mod_time(&st));
 			}
-
-
-
 	}
 
 	printf("\n%d files found.\n", count);
 	printf("Total space: %d KBytes\n", get_unsigned_16bit(dsk.bpb->number_of_sectors) / dsk.bpb->sectors_per_cluster);
-	int free_clusters[dsk.data_clusters];
 	printf("Free space: %d KBytes\n\n", get_free_clusters(free_clusters, &dsk));
 }
 
-void delete_files(char *filename, char *filelist[], int filecount, struct dsk_options *o)
+void delete_files(char *filename, char *filelist[], int filecount, dsk_options_t*o)
 {
+	int count;
+	msx_disk_t dsk;
+	file_entry_t *files[MAX_ROOT_ENTRIES];
+	int no_of_files;
+	int i;
+
+	count = 0;
 	if (access(filename, F_OK))
 	{
 		printf("DSK file does not exist.\n\n");
 		return;
 	}
 
-	int count = 0;
-	struct msx_disk dsk = read_dsk(filename);
+	dsk = read_dsk(filename);
 
 	if (dsk.buffer == NULL)
 	{
@@ -472,11 +492,9 @@ void delete_files(char *filename, char *filelist[], int filecount, struct dsk_op
 		return;
 	}
 
-	struct file_entry *files[get_unsigned_16bit(dsk.bpb->root_entries)];
+	no_of_files = get_files(files, dsk.directory, false);
 
-	int no_of_files = get_files(files, dsk.directory, false);
-
-	for (int i = 0; i < no_of_files; i++)
+	for (i = 0; i < no_of_files; i++)
 	{
 		char *name = get_filename_str(files[i]->filename, files[i]->ext);
 
@@ -490,27 +508,29 @@ void delete_files(char *filename, char *filelist[], int filecount, struct dsk_op
 	}
 }
 
-void delete_file(struct msx_disk *dsk, struct file_entry *file, bool remove_from_dir)
+void delete_file(msx_disk_t *dsk, file_entry_t *file, bool remove_from_dir)
 {
 
 	if (!(file->attrib & 0x18))
 	{
-		//process if not SUBDIR (0x10) or VOLUME NAME (0x08))
-		int chain[((dsk->dt) == double_sided ? DS_SIZE : SS_SIZE) / (get_unsigned_16bit(dsk->bpb->bytes_per_sector) * dsk->bpb->sectors_per_cluster)];
-		int count = get_fat_chain(dsk->fat, chain, get_unsigned_16bit(file->start_cluster), 0);
+		/* process if not SUBDIR (0x10) or VOLUME NAME (0x08)) */
+		int i;
+		int count;
+		int chain[MAX_DATA_CLUSTERS];
+
+		count = get_fat_chain(dsk->fat, chain, get_unsigned_16bit(file->start_cluster), 0);
 
 		if (remove_from_dir)
 		{
-			//overwrite first character with 0xE5
+			/* overwrite first character with 0xE5 */
 			*file->filename = DEL_CHAR;
 		}
 
-		//wipe fat chain
-		for (int i = 0; i < count; i++)
+		/* wipe fat chain */
+		for (i = 0; i < count; i++)
 		{
-			set_fat12_cluster(chain[i], 0, dsk->fat);
+			set_fat12_cluster(chain[i], 0, dsk->fat, dsk->fat2);
 		}
-
 	}
 
 	write_dsk(dsk);
@@ -521,8 +541,9 @@ void delete_file(struct msx_disk *dsk, struct file_entry *file, bool remove_from
 bool multipattern_matches(char *maskList[], int filecount, char *filename)
 {
 	bool found = false;
+	int i;
 
-	for (int i = 0; (i < filecount) && !found; i++)
+	for (i = 0; (i < filecount) && !found; i++)
 	{
 
 		found = pattern_matches(filename, maskList[i]);
@@ -531,7 +552,7 @@ bool multipattern_matches(char *maskList[], int filecount, char *filename)
 	return found;
 }
 
-void msx_disk_construct(struct msx_disk *dsk)
+void msx_disk_construct(msx_disk_t *dsk)
 {
 	if (dsk->buffer)
 	{
@@ -544,12 +565,14 @@ void msx_disk_construct(struct msx_disk *dsk)
 	}
 }
 
-void add_files(char *filename, char *filemask[], int maskcount, struct dsk_options *o)
+void add_files(char *filename, char *filemask[], int maskcount, dsk_options_t*o)
 {
+	msx_disk_t dsk;
+	int m;
 
 	if (access(filename, F_OK))
 	{
-		//file do not exist, create it
+		/* file do not exist, create it */
 		if (!create_dsk(filename, o))
 		{
 			printf("Error creating DSK image.\n");
@@ -557,41 +580,43 @@ void add_files(char *filename, char *filemask[], int maskcount, struct dsk_optio
 		}
 	}
 
-	//file exists, read it
-	struct msx_disk dsk = read_dsk(filename);
+	/* image exists, read it */
+	dsk = read_dsk(filename);
 
 	if (dsk.buffer == NULL)
 	{
-		//DSK reading was wrong
+		/* DSK reading was wrong */
 		printf("Error reading DSK image.\n");
 		return;
 	}
 
-	for (int m = 0; m < maskcount; m++)
+	for (m = 0; m < maskcount; m++)
 	{
 		char *mask = NULL;
 		char *dir = NULL;
-		//extract the directory portion of file mask
-		char *p = strrchr(filemask[m], *path_separator);
+		char *p;
+		DIR *d;
+		st_dirent *ent;
+		/* extract the directory portion of file mask */
+		p = strrchr(filemask[m], *path_separator);
 
 		if (p)
-		{	//mask includes a path
-			*p = '\0';	//finalizes path as nul-terminated string
+		{	/* mask includes a path */
+			*p = '\0';	/* finalizes path as nul-terminated string */
 			mask = p + 1;
 			dir = filemask[m];
 		}
 		else
 		{
-			//mask does NOT include a path
+			/* mask does NOT include a path */
 			mask = filemask[m];
 			dir = ".";
 		}
 
-		DIR *d = NULL;
-
+		d = NULL;
 		d = opendir(dir);
 
-		st_dirent *ent = NULL;
+		ent = NULL;
 
 		while ((ent = readdir(d)))
 		{
@@ -599,8 +624,8 @@ void add_files(char *filename, char *filemask[], int maskcount, struct dsk_optio
 			{
 				if (pattern_matches(ent->d_name, mask))
 				{
-					printf("Adding %s...\t", ent->d_name);
 					char fullname[255];
+					printf("Adding %s...\t", ent->d_name);
 					strcpy(fullname, dir);
 					strcat(fullname, path_separator);
 					strcat(fullname, ent->d_name);
@@ -617,7 +642,13 @@ void add_files(char *filename, char *filemask[], int maskcount, struct dsk_optio
 							printf("No enough free space.\n");
 							break;
 						case E_ADD_OPEN:
-							printf("Error opening %s.\n", ent->d_name);
+							printf("Error opening %s. (errno=%d)\n", ent->d_name, errno);
+							break;
+						case E_ADD_FILE_NOT_FOUND:
+							printf("File not found.\n");
+							break;
+						case E_ADD_FILE_IS_IMAGE:
+							printf("File is the disk image. Skipping...\n");
 							break;
 						case E_ADD_LONG_NAME:
 							printf("Long name not supported.\n");
@@ -632,60 +663,99 @@ void add_files(char *filename, char *filemask[], int maskcount, struct dsk_optio
 	write_dsk(&dsk);
 
 }
+/*
+	is_same_file: Check if the image and file added are the same so the image
+	is skipped if matched by the wilcard
 
-int add_file(struct msx_disk *dsk, char *filename, struct dsk_options *p)
+	input:
+		char *imagename - the filename of the disk image file
+		chat *filename  - the filename being added
+	output:
+		0: no the same file
+		non-zero: same files
+
+*/
+int is_same_file(const char *imagename, const char *filename) {
+
+	st_stat img_stat, file_stat;
+
+	if (stat(imagename, &img_stat) != 0) {
+		return 0; /* Return 0 (not the same) and set errno */
+	}
+
+	if (stat(filename, &file_stat) != 0) {
+		return 0; /* Return 0 (not the same) and set errno */
+	}
+
+	return (img_stat.st_ino == file_stat.st_ino && img_stat.st_dev == file_stat.st_dev);
+}
+
+int add_file(msx_disk_t *dsk, char *filename, dsk_options_t*p)
 {
+	file_entry_t *files[MAX_ROOT_ENTRIES];
+	file_entry_t *dir_file;
+	int free_clusters[MAX_DATA_CLUSTERS];
+	int bytes_per_cluster;
+	int new_size_in_bytes;
+	int file_time;
+	int file_date;
+	int new_size_in_clusters;
+	int free_clusters_count;
+	int dir_count;
+	int org_fat_chain[MAX_DATA_CLUSTERS];
+	int org_clusters_no;
+	int i;
 
 	if (!is_valid_83(filename))
 	{
 		return E_ADD_LONG_NAME;
 	}
 
-	//convert filename to uppercase
-	for (int i=0;filename[i];i++)
-	{
-		if (isalpha((byte)filename[i]))
-			filename[i] = toupper(filename[i]);
-			//((byte)filename[i]);
+	if (is_same_file(dsk->filename, filename)) {
+		return E_ADD_FILE_IS_IMAGE;
+	}
+	/* After calling is_same_file it could happen that other errors have been triggered */
+
+	switch (errno) {
+		case ENOENT:
+			return E_ADD_FILE_NOT_FOUND;
+		case 0:	break;
+		default:
+			return E_ADD_OPEN;
 	}
 
+	dir_file = NULL;
 
-	struct file_entry *files[get_unsigned_16bit(dsk->bpb->root_entries)];
-	struct file_entry *dir_file = NULL;
-	int free_clusters[dsk->data_clusters];
+	/* get size in clusters for the new file */
 
-	//get size in clusters for the new file
+	bytes_per_cluster = get_unsigned_16bit(dsk->bpb->bytes_per_sector) * dsk->bpb->sectors_per_cluster;
+	new_size_in_bytes = get_file_size(filename);
+	file_time = get_mod_time(filename);
+	file_date = get_mod_date(filename);
+	new_size_in_clusters = (new_size_in_bytes / bytes_per_cluster) + ((new_size_in_bytes % bytes_per_cluster) > 0);
+	
+	/* get number of free clusters */
+	
+	free_clusters_count = get_free_clusters(free_clusters, dsk);
+	
+	/* get directory */
+	/* search to see if file exists */
 
-	int bytes_per_cluster = get_unsigned_16bit(dsk->bpb->bytes_per_sector) * dsk->bpb->sectors_per_cluster;
-	int new_size_in_bytes = get_file_size(filename);
-	int file_time = get_mod_time(filename);
-	int file_date = get_mod_date(filename);
-	int new_size_in_clusters = (new_size_in_bytes / bytes_per_cluster) + ((new_size_in_bytes % bytes_per_cluster) > 0);
-
-	//get number of free clusters
-
-	int free_clusters_count = get_free_clusters(free_clusters, dsk);
-
-	//get directory
-	//search to see if file exists
-
-	int dir_count = get_files(files, dsk->directory,false);
+	dir_count = get_files(files, dsk->directory,false);
 	dir_file = search_file(files, dir_count, filename);
 
-	if (dir_file)	//file exists, take the dir entry
+	if (dir_file)	/* file exists, take the dir entry */
 	{
 
-		//get the current file's size and calculate
-		//the difference of clusters
-		int org_fat_chain[dsk->data_clusters];
-
-		int org_clusters_no = get_fat_chain(dsk->fat, org_fat_chain,
+		/* get the current file's size and calculate */
+		/* the difference of clusters */
+		org_clusters_no = get_fat_chain(dsk->fat, org_fat_chain,
 			get_unsigned_16bit(dir_file->start_cluster), 0);
-
+			
 		if ((free_clusters_count + org_clusters_no) >= new_size_in_clusters)
 		{
-			//prepare for updating
-			delete_file(dsk, dir_file, false);	//delete fat chain but don't remove from dir
+			/* prepare for updating */
+			delete_file(dsk, dir_file, false);	/* delete fat chain but don't remove from dir */
 			free_clusters_count = get_free_clusters(free_clusters, dsk);
 
 		}
@@ -693,75 +763,80 @@ int add_file(struct msx_disk *dsk, char *filename, struct dsk_options *p)
 		{
 			return E_ADD_ROOT_NO_FREE_SPACE;
 		}
-
+		
 	}
 	else
 	{
-
-		//add the file
-		//in case of adding
-		dir_count = get_files(files,dsk->directory,true); //count files again, including VOLUME file if exists
-
+		
+		/* add the file */
+		/* in case of adding */
+		dir_count = get_files(files,dsk->directory,true); /* count files again, including VOLUME file if exists */
+		
 		if (dir_count == get_unsigned_16bit(dsk->bpb->root_entries))
 		{
 			return E_ADD_ROOT_DIR_FULL;
 		}
-
+		
 		dir_file = get_free_entry(dsk);
-
+		
 	}
-
+	
 	if (dir_file)
 	{
 		if (free_clusters_count >= new_size_in_clusters)
 		{
-
-			//Finally add the file
+			
+			/* Finally add the file */
 			FILE *f = fopen(filename, "rb");
-
-			//set first cluster
-
+			
+			/* set first cluster */
+			
 			set_unsigned_16bit(free_clusters[0], dir_file->start_cluster);
-
-			for (int i = 0; i < new_size_in_clusters; i++)
+			for (i = 0; i < new_size_in_clusters; i++)
 			{
 
 				fread(dsk->data + (free_clusters[i] - 2) * bytes_per_cluster, bytes_per_cluster, 1, f);
 
-				set_fat12_cluster(free_clusters[i], 0xfff, dsk->fat);
-				set_fat12_cluster(free_clusters[i], 0xfff, dsk->fat2);
+				set_fat12_cluster(free_clusters[i], 0xfff, dsk->fat, dsk->fat2);
 
 				if (i > 0)
 				{
-					set_fat12_cluster(free_clusters[i - 1], free_clusters[i], dsk->fat);
-					set_fat12_cluster(free_clusters[i - 1], free_clusters[i], dsk->fat2);
+					set_fat12_cluster(free_clusters[i - 1], free_clusters[i], dsk->fat, dsk->fat2);
 				}
 			}
+			
+			/* convert filename to uppercase */
+			for (i = 0; filename[i]; i++)
+			{
+				if (isalpha((byte)filename[i]))
+					filename[i] = toupper(filename[i]);
+					/* ((byte)filename[i]); */
+			}
 
-			//write name to directory
+			/* write name to directory */
 			set_filename_str(filename, dir_file);
-
-			//write size to directory
+			
+			/* write size to directory */
 			set_unsigned_32bit(new_size_in_bytes, dir_file->size);
-
-			//write modified date to directory entry
+			
+			/* write modified date to directory entry */
 			set_unsigned_16bit(file_date, dir_file->last_mod_date);
-
-			//write modified time to directory entry
+			
+			/* write modified time to directory entry */
 			set_unsigned_16bit(file_time, dir_file->last_mod_time);
 
 			fclose(f);
 		}
 		else
 		{
-			//not free space for adding file
+			/* not free space for adding file */
 			return E_ADD_ROOT_NO_FREE_SPACE;
 		}
 
 	}
 	else
 	{
-		//didn't found a free entry <-> Consistency error?
+		/* didn't found a free entry <-> Consistency error? */
 
 		return E_ADD_ROOT_DIR_FULL;
 
@@ -770,59 +845,63 @@ int add_file(struct msx_disk *dsk, char *filename, struct dsk_options *p)
 	return 0;
 }
 
-struct file_entry *get_free_entry(struct msx_disk *dsk)
+file_entry_t *get_free_entry(msx_disk_t *dsk)
 {
 	bool found = false;
-	struct file_entry *result = NULL;
+	file_entry_t *result = NULL;
 
 	int max_entries = get_unsigned_16bit(dsk->bpb->root_entries);
-	for (int i = 0; (i < max_entries) && !found; i++)
+	int i;
+	for (i = 0; (i < max_entries) && !found; i++)
 	{
-		if (*(dsk->directory + (i * sizeof(struct file_entry))) == 0)
+		if (*(dsk->directory + (i * sizeof(file_entry_t))) == 0)
 		{
-			result = (struct file_entry *)(dsk->directory + (i * sizeof(struct file_entry)));
+			result = (file_entry_t *)(dsk->directory + (i * sizeof(file_entry_t)));
 			found = true;
 		}
 	}
 
-	//if not found, try to recycle a deleted entry
+	/* if not found, try to recycle a deleted entry */
 
 	if (!found)
 	{
-		for (int i = 0; (i < max_entries) && !found; i++)
+		for (i = 0; (i < max_entries) && !found; i++)
 		{
-			if (*(dsk->directory + (i * sizeof(struct file_entry))) == DEL_CHAR)
+			if (*(dsk->directory + (i * sizeof(file_entry_t))) == DEL_CHAR)
 			{
 
-				*(dsk->directory + (i * sizeof(struct file_entry))) = 0;
+				*(dsk->directory + (i * sizeof(file_entry_t))) = 0;
 				found = true;
-				result = (struct file_entry *)(dsk->directory + (i * sizeof(struct file_entry)));
+				result = (file_entry_t *)(dsk->directory + (i * sizeof(file_entry_t)));
 			}
 		}
 	}
 	return result;
 }
 
-void extract_files(char *filename, char *filemask[], int maskcount, struct dsk_options *o)
+void extract_files(char *filename, char *filemask[], int maskcount, dsk_options_t*o)
 {
+	msx_disk_t dsk;
+	file_entry_t *files[MAX_ROOT_ENTRIES];
+	char *dos_name;
+	int filecount;
+	int i;
+
 	if (access(filename, F_OK))
 	{
 		printf("Error: DSK file does not exist.\n\n");
 		return;
 	}
 
-	struct msx_disk dsk = read_dsk(filename);
+	dsk = read_dsk(filename);
 	if (dsk.buffer == NULL)
 	{
 		printf("Error reading DSK file.\n\n");
 		return;
 	}
-	struct file_entry *files[get_unsigned_16bit(dsk.bpb->root_entries)];
-	char *dos_name;
+	filecount = get_files(files, dsk.directory,false);
 
-	int filecount = get_files(files, dsk.directory,false);
-
-	for (int i = 0; i < filecount; i++)
+	for (i = 0; i < filecount; i++)
 	{
 		char *name = get_filename_str(files[i]->filename, files[i]->ext);
 		if (multipattern_matches(filemask, maskcount, name))
@@ -837,7 +916,8 @@ void extract_files(char *filename, char *filemask[], int maskcount, struct dsk_o
 
 void debug_print_chain(int chain[], int count)
 {
-	for (int i = 0; i < count; i++)
+	int i;
+	for (i = 0; i < count; i++)
 	{
 
 		printf("%02x,", chain[i]);
@@ -847,113 +927,166 @@ void debug_print_chain(int chain[], int count)
 
 char *wildcard_to_regex(char *pattern)
 {
+	size_t len;
+	size_t capacity;
+	size_t r;
+	size_t i;
+	char *regstr;
 
-	if (pattern)
+	if (pattern == NULL)
 	{
-		int len = strlen(pattern);
-
-		char *regstr = malloc(200);
-
-		int r = 0;
-		regstr[r++] = '^';
-
-        for (int i = 0; i < len; i++)
-        {
-
-            switch (*(pattern + i))
-            {
-            case '*': //*  [^\.]+\.?
-                if (*(pattern + i + 1) == '.' && (i == (len - 1)))
-                {
-                    regstr[r++] = '[';
-                    regstr[r++] = '^';
-                    regstr[r++] = '\\';
-                    regstr[r++] = '.';
-                    regstr[r++] = ']';
-                    regstr[r++] = '+';
-                    regstr[r++] = '\\';
-                    regstr[r++] = '.';
-                    regstr[r++] = '?';
-                }
-                else
-                {
-                    regstr[r++] = '.';
-                    regstr[r++] = '*';
-                }
-                break;
-            case '?': //[^\.]
-                regstr[r++] = '[';
-                regstr[r++] = '^';
-                regstr[r++] = '\\';
-                regstr[r++] = '.';
-                regstr[r++] = ']';
-                break;
-            case '.': //\.
-                regstr[r++] = '\\';
-                regstr[r++] = '.';
-                break;
-            default:
-                regstr[r++] = *(pattern + i);
-            }
-        }
-        regstr[r++] = '$';
-        regstr[r] = '\0';
-
-        return regstr;
-
-	}
-	else
-	{
-
 		return NULL;
 	}
 
+	len = strlen(pattern);
+	if (len > (((size_t)-1) - 3) / 5)
+	{
+		return NULL;
+	}
+
+	capacity = (len * 5) + 3;
+	regstr = malloc(capacity);
+	if (regstr == NULL)
+	{
+		return NULL;
+	}
+
+	r = 0;
+	regstr[r++] = '^';
+
+	/* DOS *.* selects files with or without an extension. */
+	if (strcmp(pattern, "*.*") == 0)
+	{
+		regstr[r++] = '.';
+		regstr[r++] = '*';
+	}
+	else
+	{
+		for (i = 0; i < len; i++)
+		{
+			switch (pattern[i])
+			{
+			case '*':
+				regstr[r++] = '[';
+				regstr[r++] = '^';
+				regstr[r++] = '.';
+				regstr[r++] = ']';
+				regstr[r++] = '*';
+				break;
+			case '?':
+				regstr[r++] = '[';
+				regstr[r++] = '^';
+				regstr[r++] = '.';
+				regstr[r++] = ']';
+				break;
+			case '.':
+				regstr[r++] = '\\';
+				regstr[r++] = '.';
+				break;
+			case '\\':
+			case '^':
+			case '$':
+			case '|':
+			case '(':
+			case ')':
+			case '[':
+			case ']':
+			case '{':
+			case '}':
+			case '+':
+				regstr[r++] = '\\';
+				regstr[r++] = pattern[i];
+				break;
+			default:
+				regstr[r++] = pattern[i];
+				break;
+			}
+		}
+	}
+
+	regstr[r++] = '$';
+	regstr[r] = '\0';
+	return regstr;
 }
 
 bool pattern_matches(char *filename, char *mask)
 {
-
+	char *pattern;
+	char error_message[256];
+	int error_code;
+	int match_result;
 	regex_t regex;
-	regcomp(&regex, wildcard_to_regex(mask), REG_ICASE);
 
-	return !regexec(&regex, filename, 0, NULL, 0);
+	pattern = wildcard_to_regex(mask);
+	if (pattern == NULL)
+	{
+		fprintf(stderr, "Error creating regex for wildcard pattern.\n");
+		return false;
+	}
+
+	error_code = regcomp(&regex, pattern, REG_EXTENDED | REG_ICASE);
+	free(pattern);
+	if (error_code != 0)
+	{
+		regerror(error_code, &regex, error_message, sizeof(error_message));
+		fprintf(stderr, "Error compiling wildcard pattern \"%s\": %s\n", mask, error_message);
+		return false;
+	}
+
+	match_result = regexec(&regex, filename, 0, NULL, 0);
+	if (match_result != 0 && match_result != REG_NOMATCH)
+	{
+		regerror(match_result, &regex, error_message, sizeof(error_message));
+		regfree(&regex);
+		fprintf(stderr, "Error matching wildcard pattern \"%s\": %s\n", mask, error_message);
+		return false;
+	}
+
+	regfree(&regex);
+	return match_result == 0;
 
 }
 
 /*
  * Extracts a file to disk.
  *
- * struct msx_disk *dsk is a pointer to the DSK containing files
- * struct file_entry *file is a pointer to the file inside the DSK image
+ * msx_disk_t *dsk is a pointer to the DSK containing files
+ * file_entry_t *file is a pointer to the file inside the DSK image
  * char *dosname is the name of the extracted file as written after extraction
  */
-void extract_file(struct msx_disk *dsk, struct file_entry *file, char *dosname)
+void extract_file(msx_disk_t *dsk, file_entry_t *file, char *dosname)
 {
+	int chain[MAX_DATA_CLUSTERS];
+	int count;
+	int bytes_per_cluster;
+	FILE *f;
+	int i;
+	int last_size;
+	struct utimbuf nt;
+	struct tm st;
 
 	if (!(file->attrib & 0x18))
-	{	//process if not SUBDIR (0x10) or VOLUME NAME (0x08))
+	{	/* process if not SUBDIR (0x10) or VOLUME NAME (0x08)) */
 
-		//prepare the chain for maximum size in clusters (depending on the disk size)      
-		int chain[((dsk->dt) == double_sided ? DS_SIZE : SS_SIZE) / (get_unsigned_16bit(dsk->bpb->bytes_per_sector) * dsk->bpb->sectors_per_cluster)];
+		/* prepare the chain for maximum size in clusters (depending on the disk size)      */
+		/* populate the array with the chain of clusters */
+		count = get_fat_chain(dsk->fat, chain, get_unsigned_16bit(file->start_cluster), 0);
 
-		//populate the array with the chain of clusters
-		int count = get_fat_chain(dsk->fat, chain, get_unsigned_16bit(file->start_cluster), 0);
+		bytes_per_cluster = get_unsigned_16bit(dsk->bpb->bytes_per_sector) * dsk->bpb->sectors_per_cluster;
 
-		int bytes_per_cluster = get_unsigned_16bit(dsk->bpb->bytes_per_sector) * dsk->bpb->sectors_per_cluster;
-
-		FILE *f = fopen(dosname, "wb");	//write file to disk
+		f = fopen(dosname, "wb");	/* write file to disk */
 
 		if (f)
 		{
 
 			printf("%s .......", dosname);
-			//write file
+			/* write file */
 			if (get_unsigned_32bit(file->size) > 0)
 			{
-				for (int i = 0; i < count; i++)
+				for (i = 0; i < count; i++)
 				{
 					printf("\b\b\b\b.%3d%%", ((i + 1) * 100) / count);
-					int last_size = bytes_per_cluster;
+					last_size = bytes_per_cluster;
 
 					if (i == count - 1)
 					{
@@ -976,10 +1109,7 @@ void extract_file(struct msx_disk *dsk, struct file_entry *file, char *dosname)
 			fflush(f);
 			fclose(f);
 
-			//set date
-
-			struct utimbuf nt;
-			struct tm st;
+			/* set date */
 
 			timestamp_to_tm(&st, file);
 
@@ -1003,11 +1133,12 @@ void extract_file(struct msx_disk *dsk, struct file_entry *file, char *dosname)
  */
 int get_fat_chain(byte *fat, int chain[], int cluster, int count)
 {
+	int next_cluster;
 
-	//add cluster
+	/* add cluster */
 	chain[count++] = cluster;
 
-	int next_cluster = get_fat12_cluster(cluster, fat);
+	next_cluster = get_fat12_cluster(cluster, fat);
 
 	if ((next_cluster > 0x001) && (next_cluster < 0xff0))
 	{
@@ -1020,7 +1151,7 @@ int get_fat_chain(byte *fat, int chain[], int cluster, int count)
 
 }
 
-char *print_filename(struct file_entry *f)
+char *print_filename(file_entry_t *f)
 {
 	char *name = malloc(8 + 1 + 3 + 1);
 
@@ -1033,20 +1164,20 @@ char *print_filename(struct file_entry *f)
 
 }
 
-int get_files(struct file_entry *files[], byte *directory, bool include_vol)
+int get_files(file_entry_t *files[], byte *directory, bool include_vol)
 {
 
-	struct file_entry *file;
+	file_entry_t *file;
 	bool end = false;
 	int ix = 0, count = 0;
 
-	//file = (struct file_entry *)directory;
+	/* file = (file_entry_t *)directory; */
 
 	do
 	{
-		file = (struct file_entry *)(directory + ix);
+		file = (file_entry_t *)(directory + ix);
 		
-		//check if file is VOL name
+		/* check if file is VOL name */
 		if ((!(file->attrib & ATTR_VOL)) || include_vol)
 		{
 		switch (*file->filename)
@@ -1063,7 +1194,7 @@ int get_files(struct file_entry *files[], byte *directory, bool include_vol)
 				break;
 		}
 		}
-		ix += sizeof(struct file_entry);
+		ix += sizeof(file_entry_t);
 
 	} while (!end);
 
@@ -1074,16 +1205,30 @@ int get_files(struct file_entry *files[], byte *directory, bool include_vol)
 byte *get_OEM_name(byte *buffer)
 {
 
-	return ((struct boot_sector_dos1 *)buffer)->OEM_name;
+	return ((boot_sector_dos1_t *)buffer)->OEM_name;
 }
 
-struct BPB *get_bpb(byte *buffer)
+BPB_t *get_bpb(byte *buffer)
 {
 
-	return &((struct boot_sector_dos1 *)buffer)->bpb;
+	return &((boot_sector_dos1_t *)buffer)->bpb;
 
 }
 
+
+/*
+	get_fat12_cluster returns the value of the cluster in the FAT12 table.
+
+	This function extract the actual value of the entry encoded as 12 bits
+	in the table.
+
+	Input: int cluster - the index number in the FAT12 table (starting from 2)
+	       byte *fat - pointer to the FAT12 table
+
+	Output: int - the cluster pointed by the entry in the table whose index is the
+		    cluster input param.
+
+*/
 int get_fat12_cluster(int cluster, byte *fat)
 {
 	/*
@@ -1100,41 +1245,69 @@ int get_fat12_cluster(int cluster, byte *fat)
 
 	if (cluster & 1)
 	{
-		//odd number
+		/* odd number */
 		return ((*(fat + offset) & 0xf0) >> 4) + (*(fat + offset + 1) << 4);
 
 	}
 	else
 	{
-		//even number
+		/* even number */
 
 		return *(fat + offset) | ((*(fat + offset + 1) & 0x0f) << 8);
 	}
 }
 
-void set_fat12_cluster(int cluster, int value, byte *fat)
+/*
+	set_fat12_cluster rsets the value of the cluster in the FAT12 table.
+
+	This function sets the actual value of the entry encoded as 12 bits
+	in the table by calculating the offset in the table.
+
+	Writing to secondary FAT12 table is skipped if the pointer is NULL
+
+	Input: 	int cluster - the index number in the FAT12 table (starting from 2)
+			int value - the number of cluster written in the FAT12 entry
+	       	byte *fat - pointer to the pprimary FAT12 table
+			byte *fat2 - pointer to the secondary FAT12 table
+
+	Output: none
+*/
+void set_fat12_cluster(int cluster, int value, byte *fat, byte *fat2)
 {
 
 	int offset = cluster * 3 / 2;
 
+	/* isolate the lowest bit to determine if it's odd or even */
 	if (cluster & 1)
 	{
-		//odd number
+		/* odd number */
 		*(fat + offset) = (*(fat + offset) & 0x0f) + ((value << 4) & 0xf0);
 		*(fat + offset + 1) = value >> 4;
 
 	}
 	else
 	{
-		//even number
+		/* even number */
 
 		*(fat + offset) = value & 0xff;
 		*(fat + offset + 1) = (*(fat + offset + 1) & 0xf0) | (value >> 8);
 	}
 
+	if (fat2 != NULL)
+	{
+		/* write to secondary FAT12 table */
+		set_fat12_cluster(cluster, value, fat2, NULL);
+	}	
 }
 
-byte *get_first_fat(byte *buffer, struct BPB *bpb)
+/* 
+	get_first_Fat calculates and returns the pointer to the primary FAT
+
+	Input: byte *buffer - pointer to the DSK image
+	       BPB_t *bpb - pointer to the BPB structure in the DSK image
+	Output: byte * - pointer to the first FAT table in the DSK image
+*/
+byte *get_first_fat(byte *buffer, BPB_t *bpb)
 {
 
 	int bytes = get_unsigned_16bit(bpb->bytes_per_sector);
@@ -1142,8 +1315,14 @@ byte *get_first_fat(byte *buffer, struct BPB *bpb)
 
 	return buffer + (bytes * reserved);
 }
+/* 
+	get_second_fat calculates and returns the pointer to the secondary FAT
 
-byte *get_second_fat(byte *buffer, struct BPB *bpb)
+	Input: byte *buffer - pointer to the DSK image
+	       BPB_t *bpb - pointer to the BPB structure in the DSK image
+	Output: byte * - pointer to the second FAT table in the DSK image
+*/
+byte *get_second_fat(byte *buffer, BPB_t *bpb)
 {
 
 	if (bpb->number_of_fats > 1)
@@ -1157,7 +1336,7 @@ byte *get_second_fat(byte *buffer, struct BPB *bpb)
 	}
 }
 
-byte *get_root_dir(byte *buffer, struct BPB *bpb)
+byte *get_root_dir(byte *buffer, BPB_t *bpb)
 {
 
 	int bytes_per_sector = get_unsigned_16bit((byte *)bpb->bytes_per_sector);
@@ -1168,7 +1347,7 @@ byte *get_root_dir(byte *buffer, struct BPB *bpb)
 	return buffer + (reserved * bytes_per_sector) + (num_fats * sectors_per_fat * bytes_per_sector);
 }
 
-byte *get_data(byte *buffer, struct BPB *bpb)
+byte *get_data(byte *buffer, BPB_t *bpb)
 {
 	int bytes_per_sector = get_unsigned_16bit(bpb->bytes_per_sector);
 	int reserved = get_unsigned_16bit(bpb->reserved_sectors);
@@ -1176,15 +1355,16 @@ byte *get_data(byte *buffer, struct BPB *bpb)
 	int sectors_per_fat = get_unsigned_16bit(bpb->sectors_per_fat);
 	int root_entries = get_unsigned_16bit(bpb->root_entries);
 
-	return buffer + (reserved * bytes_per_sector) + (num_fats * sectors_per_fat * bytes_per_sector) + (root_entries * sizeof(struct file_entry));
+	return buffer + (reserved * bytes_per_sector) + (num_fats * sectors_per_fat * bytes_per_sector) + (root_entries * sizeof(file_entry_t));
 
 }
 
-int get_free_clusters(int clusters[], struct msx_disk *dsk)
+int get_free_clusters(int clusters[], msx_disk_t *dsk)
 {
 
 	int count = 0;
-	for (int i = 0; i < dsk->data_clusters; i++)
+	int i;
+	for (i = 0; i < dsk->data_clusters; i++)
 	{
 		int cluster_data = get_fat12_cluster(i + 2, dsk->fat);
 		if (cluster_data == 0)
@@ -1214,7 +1394,7 @@ void set_unsigned_16bit(int value, byte *p)
 int get_unsigned_32bit(byte *p)
 {
 
-	return *(p) + (*(p + 1) << 8) + (*(p + 2) << 16) + (*(p + 3) * 0x24);
+	return *(p) + (*(p + 1) << 8) + (*(p + 2) << 16) + (*(p + 3) << 24);
 }
 
 void set_unsigned_32bit(int value, byte *p)
@@ -1227,7 +1407,7 @@ void set_unsigned_32bit(int value, byte *p)
 	return;
 }
 
-bool dumpBootSector(char *filename, struct dsk_options *o)
+bool dumpBootSector(char *filename, dsk_options_t*o)
 {
 	bool success = true;
 	byte *buffer = malloc(SEC_SIZE);
@@ -1243,7 +1423,8 @@ bool dumpBootSector(char *filename, struct dsk_options *o)
 			if (bytes == SEC_SIZE)
 			{
 				int countCol = 0;
-				for (int i = 0; i < SEC_SIZE; i++)
+				int i;
+				for (i = 0; i < SEC_SIZE; i++)
 				{
 					printf("0x%02x", *(buffer + i));
 					if (i < SEC_SIZE - 1)
@@ -1281,8 +1462,10 @@ bool dumpBootSector(char *filename, struct dsk_options *o)
 	return success;
 }
 
-bool write_boot(char *filename, struct dsk_options *o)
+bool write_boot(char *filename, dsk_options_t*o)
 {
+	msx_disk_t dsk;
+
 	if (access(filename, F_OK))
 	{
 		printf("Error: dsk image not found.\n\n");
@@ -1297,14 +1480,14 @@ bool write_boot(char *filename, struct dsk_options *o)
 	{
 		o->disk = single_sided;
 	}
-	struct msx_disk dsk = read_dsk(filename);
+	dsk = read_dsk(filename);
 
 	write_boot_sector(dsk.buffer, o);
 
 	return write_dsk(&dsk);
 }
 
-void write_boot_sector(byte *buffer, struct dsk_options *o)
+void write_boot_sector(byte *buffer, dsk_options_t*o)
 {
 	byte *data;
 
@@ -1322,7 +1505,7 @@ void write_boot_sector(byte *buffer, struct dsk_options *o)
 		{
 			if (o->disk == double_sided && o->version == MSXDOS1)
 			{
-				data = DOS1_DD_BOOT;
+				data = DOS1_SS_BOOT;
 			}
 			else
 			{
@@ -1336,18 +1519,18 @@ void write_boot_sector(byte *buffer, struct dsk_options *o)
 
 }
 
-void write_dos2_serial(struct msx_disk *dsk)
+void write_dos2_serial(msx_disk_t *dsk)
 {
 
-	struct boot_sector_dos2 *boot = (struct boot_sector_dos2 *)dsk->buffer;
+	boot_sector_dos2_t *boot = (boot_sector_dos2_t *)dsk->buffer;
 	set_unsigned_32bit((int)time(NULL), boot->serial);
 
 }
 
-bool create_dsk(char *filename, struct dsk_options *o)
+bool create_dsk(char *filename, dsk_options_t*o)
 {
 	bool success = true;
-	struct msx_disk dsk;
+	msx_disk_t dsk;
 	memset(dsk.filename, '\0', sizeof(dsk.filename));
 	strcpy(dsk.filename, filename);
 
@@ -1370,11 +1553,8 @@ bool create_dsk(char *filename, struct dsk_options *o)
 
 		msx_disk_construct(&dsk);
 
-		set_fat12_cluster(0, 0xf00 + dsk.bpb->media_descriptor, dsk.fat);
-		set_fat12_cluster(1, 0xfff, dsk.fat);
-
-		set_fat12_cluster(0, 0xf00 + dsk.bpb->media_descriptor, dsk.fat2);
-		set_fat12_cluster(1, 0xfff, dsk.fat2);
+		set_fat12_cluster(0, 0xf00 + dsk.bpb->media_descriptor, dsk.fat, dsk.fat2);
+		set_fat12_cluster(1, 0xfff, dsk.fat, dsk.fat2);
 
 		success = write_dsk(&dsk);
 	}
@@ -1384,14 +1564,14 @@ bool create_dsk(char *filename, struct dsk_options *o)
 	return success;
 }
 
-bool write_dsk(struct msx_disk *dsk)
+bool write_dsk(msx_disk_t *dsk)
 {
 
 	FILE *outputFile;
 
 	outputFile = fopen(dsk->filename, "wb");
 
-	//if not successful return false
+	/* if not successful return false */
 
 	if (outputFile == NULL)
 	{
@@ -1403,7 +1583,7 @@ bool write_dsk(struct msx_disk *dsk)
 	{
 		fwrite(dsk->buffer, (dsk->dt == single_sided) ? SS_SIZE : DS_SIZE, 1, outputFile);
 
-		//flush output file
+		/* flush output file */
 		fflush(outputFile);
 		fclose(outputFile);
 
@@ -1411,12 +1591,14 @@ bool write_dsk(struct msx_disk *dsk)
 	}
 }
 
-struct msx_disk read_dsk(char *file_name)
+msx_disk_t read_dsk(char *file_name)
 {
 	FILE *f;
 	int size;
+	byte *buffer;
+	int bytes;
 
-	struct msx_disk db;
+	msx_disk_t db;
 
 	memset(db.filename, '\0', sizeof(db));
 	strcpy(db.filename, file_name);
@@ -1428,9 +1610,9 @@ struct msx_disk read_dsk(char *file_name)
 	{
 		db.dt = (size > SS_SIZE) ? double_sided : single_sided;
 
-		byte *buffer = get_buffer(db.dt);
+		buffer = get_buffer(db.dt);
 
-		int bytes = fread(buffer, 1, (db.dt == single_sided ? SS_SIZE : DS_SIZE), f);
+		bytes = fread(buffer, 1, (db.dt == single_sided ? SS_SIZE : DS_SIZE), f);
 		fclose(f);
 
 		if (bytes)
@@ -1468,7 +1650,7 @@ int get_file_size(char *file_name)
 
 	if (stat(file_name, &st) < 0)
 	{
-		return 0;	//failed
+		return 0;	/* failed */
 	}
 	else
 	{
@@ -1484,7 +1666,7 @@ int get_mod_date(char *file_name)
 
 	if (stat(file_name, &st) < 0)
 	{
-		return 0;	//failed
+		return 0;	/* failed */
 	}
 	else
 	{
@@ -1493,7 +1675,7 @@ int get_mod_date(char *file_name)
 		t_info = localtime(&st.st_mtime);
 
 		return (((t_info->tm_year - 80) & 0x7f) << 9) + (((t_info->tm_mon + 1) & 0x0f) << 5) + (t_info->tm_mday & 0x1f);
-		//st.st_mtime; 
+		/* st.st_mtime; */
 	}
 }
 int get_mod_time(char *file_name)
@@ -1502,7 +1684,7 @@ int get_mod_time(char *file_name)
 
 	if (stat(file_name, &st) < 0)
 	{
-		return 0;	//failed
+		return 0;	/* failed */
 	}
 	else
 	{
@@ -1514,16 +1696,16 @@ int get_mod_time(char *file_name)
 	}
 }
 
-void timestamp_to_tm(struct tm *st, struct file_entry *fe)
+void timestamp_to_tm(struct tm *st, file_entry_t *fe)
 {
-
 	int date = get_unsigned_16bit(fe->last_mod_date);
+	int t;
 
 	st->tm_year = 80 + ((date & 0xfe00) >> 9);
 	st->tm_mon = ((date & 0x01e0) >> 5) - 1;
 	st->tm_mday = date & 0x001f;
 
-	int t = get_unsigned_16bit(fe->last_mod_time);
+	t = get_unsigned_16bit(fe->last_mod_time);
 
 	st->tm_hour = ((t & 0xf800) >> 11);
 	st->tm_min = (t & 0x07e0) >> 5;
@@ -1553,7 +1735,7 @@ char *format_mod_time(struct tm *st)
 
 	if (output != NULL)
 	{
-		sprintf(output, "%02d:%02d", st->tm_hour, st->tm_min);	//not showing secs
+		sprintf(output, "%02d:%02d", st->tm_hour, st->tm_min);	/* not showing secs */
 		return output;
 	}
 	else
@@ -1585,7 +1767,7 @@ byte *get_buffer(disk_type dt)
 	return buffer;
 }
 
-bool ask_confirmation(struct dsk_options *o)
+bool ask_confirmation(dsk_options_t*o)
 {
 	if (!o->confirm)
 	{
@@ -1618,7 +1800,7 @@ void title(void)
 	time(&t);
 	ti = localtime(&t);
 
-	printf("\n_/_/_/_/_/_/_/ %s %s JamSoft %d \\_\\_\\_\\_\\_\\_\\_\\_\n\n", APP_TITLE, APP_VER, ti->tm_year + 1900);
+	printf("\n_/_/_/_/_/_/_/ %s %s JamSoft 2019-%d \\_\\_\\_\\_\\_\\_\\_\\_\n\n", APP_TITLE, APP_VER, ti->tm_year + 1900);
 
 	return;
 }
@@ -1634,10 +1816,10 @@ void usage(void)
 	printf("\t\tl   list contents\n");
 	printf("\t\tx   extract files from dsk image\n");
 	printf("\t\td   delete files from dsk image\n");
-//    printf("\t\tu   undelete files (when possible)\n");
+/*    printf("\t\tu   undelete files (when possible)\n"); */
 	printf("\t\tc   create an empty dsk image (by default it writes DOS1 boot sector; use -2 switch for DOS2 boot sector)\n");
 	printf("\t\tm   write MSX-DOS boot sector (by default it writes DOS1 boot sector; use -2 switch for DOS2 boot sector)\n");
-//    printf("\t\to   convert dsk format to double or single sided\n");
+/*    printf("\t\to   convert dsk format to double or single sided\n"); */
 	printf("\t\tp   dump boot sector data in hexadecimal format\n");
 	printf("\t\tn   change volume name\n");
 	printf("\n");
@@ -1646,9 +1828,9 @@ void usage(void)
 	printf("\t\t-2  Uses MSX-DOS2 boot sector\n");
 	printf("\t\t-d  Create double sided dsk file (720 KB size; by default it creates a 360 KB single sided dsk)\n");
 	printf("\t\t-y  Assume YES to any question\n");
-//    printf("\t\t-q  Quiet mode. No messages shown\n");
+/*    printf("\t\t-q  Quiet mode. No messages shown\n"); */
 	printf("\n");
-	printf("\t\tNOTE: file arguments containing wildcards must be quote escaped on some Unix-alike systems.\n");
+	printf("\t\tNOTE: file arguments containing wildcards must be quote escaped on some Unix-like systems.\n");
 	printf("\t\tNOTE: subdirs not supported yet!\n");
 	printf("\n");
 
