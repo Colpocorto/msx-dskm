@@ -15,3 +15,6 @@ TEST2.dsk
 DSKM.TAG
 dskm.tag.org
 TEST3.DSK
+TEST5.dsk
+.gitignore
+tests/__pycache__/test_dskm.cpython-313.pyc

@@ -41,6 +41,22 @@ chmod +x build.sh
 
 Use MSYS, WSL or any other compatibility layer, or open the project (Dskm.ppj file) in PELLES C, one of the best C-oriented IDE and compilers for the Windows platform. DSKM will compile without modifications. Download PELLES C for free at https://pellesc.se/
 
+## Automated tests
+
+The integration tests build DSKM with GCC and run it against temporary disk
+images. They verify the supported MSX-DOS boot-sector variants, FAT12 BPB and
+FAT layout, mirrored FAT copies, file allocation and extraction, directory
+operations, wildcard selection, volume labels, and boot-sector commands.
+
+Run them from the repository root with Python 3:
+
+```
+python3 -m unittest discover -s tests -v
+```
+
+Set `CC` to select another C compiler, for example `CC=clang`. Test images and
+the compiled executable are created in temporary directories.
+
 
 ### Executing program
 

@@ -50,7 +50,7 @@ typedef struct _stat st_stat;
 #define SEC_SIZE 512
 #define MAX_ROOT_ENTRIES 224
 #define MAX_DATA_CLUSTERS 720
-#define APP_VER "1.0.0"
+#define APP_VER "1.0.2"
 #define APP_TITLE "DSKM - MSX disk image manipulator"
 #define DEL_CHAR 0xe5
 #define ATTR_RO	0x01
@@ -184,7 +184,7 @@ int 			get_fat12_cluster(int cluster, byte *fat);
 int 			get_fat_chain(byte *fat, int chain[], int cluster, int count, const int cluster_size);
 int 			get_file_size(char *file_name);
 void 			get_filename_str(byte *file, byte *ext, char *output);
-int 			get_files(file_entry_t *files[], byte *directory, bool include_vol);
+int 			get_files(file_entry_t *files[], byte *directory, bool include_vol, int max_entries);
 byte 			*get_first_fat(byte *buffer, BPB_t *bpb);
 int 			get_free_clusters(int clusters[], msx_disk_t *dsk);
 file_entry_t	*get_free_entry(msx_disk_t *dsk);
