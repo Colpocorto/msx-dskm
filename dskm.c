@@ -19,6 +19,8 @@ int main(int argc, char *argv[])
 {
 	dsk_options_t	opt;
 	int				filecount;
+	int				i;
+	int				k;
 	char			*fileList[MAX_ARGS];
 
 	title();
@@ -123,6 +125,13 @@ int main(int argc, char *argv[])
 			break;
 	}
 
+		k = 0;
+		for (i = 3; i < argc; i++)
+		{
+			if (*argv[i] != '-')
+				free(fileList[k++]);
+		}
+
 	return 0;	/* exit with no errors */
 
 }
@@ -143,6 +152,10 @@ int populate_file_args(char *argv[], int argc, char *fargs[])
 		if (*argv[i] != '-')
 		{
 			fargs[count++] = _strdup(argv[i]);
+			if (count > MAX_ARGS) {
+				printf("Too many files. Last arguments not added to the file list\n.");
+				break;
+			}
 		}
 	}
 
@@ -211,7 +224,9 @@ file_entry_t *search_file(file_entry_t *files[], int count, char *file_name)
 
 	for (i = 0; (i < count) && !found; i++)
 	{
-		if (strcasecmp((char *)get_filename_str(files[i]->filename, files[i]->ext), (char *)file_name) == 0)
+		char name[13];
+		get_filename_str(files[i]->filename, files[i]->ext, name);
+		if (strcasecmp(name, (char *)file_name) == 0)
 		{
 			found = true;
 		}
@@ -227,13 +242,11 @@ file_entry_t *search_file(file_entry_t *files[], int count, char *file_name)
 	}
 }
 
-char *get_filename_str(byte *file, byte *ext)
+void get_filename_str(byte *file, byte *ext, char *str)
 {
 
 	int pos = 0;
 	int i;
-
-	char *str = malloc(8 + 1 + 3 + 1);	/* [8]'.'[3]\0 */
 
 	/* copy filename (max. 8 chars) */
 	for (i = 0; (i < 8) && (file[i] != 0x20); i++, pos++)
@@ -255,8 +268,6 @@ char *get_filename_str(byte *file, byte *ext)
 
 	/* set end-of-string \0 */
 	str[pos] = '\0';
-
-	return str;
 }
 char *_strdup(const char *str1)
 {
@@ -368,6 +379,7 @@ void change_vol_name(char *filename)
 		if (vol==NULL)
 		{
 			printf("Not enough space in disk to store Volume name.\n");
+			free(dsk.buffer);
 			return;
 		}
 
@@ -377,6 +389,7 @@ void change_vol_name(char *filename)
 		write_vol_name(new_name,vol);
 		write_dsk(&dsk);
 		printf("Volume name was changed.\n");
+		free(dsk.buffer);
 
 	};
 }
@@ -454,19 +467,25 @@ void list_files(char *filename, char *filelist[], int filecount)
 
 	for (i = 0; i < no_of_files; i++)
 	{
-			char *name = get_filename_str(files[i]->filename, files[i]->ext);
+			char name[13];
+			char mod_date[11];
+			char mod_time[9];
+			get_filename_str(files[i]->filename, files[i]->ext, name);
 			
 			if (multipattern_matches(filelist, filecount, name))
 			{
 				count++;
 				timestamp_to_tm(&st, files[i]);
-				printf("%s%.*s\t%6d%s%s  %s\n", name, (int)(12 - strlen(name)), "           ", get_unsigned_32bit(files[i]->size), "        ", format_mod_date(&st), format_mod_time(&st));
+				format_mod_date(mod_date, &st);
+				format_mod_time(mod_time, &st);
+				printf("%s%.*s\t%6d%s%s  %s\n", name, (int)(12 - strlen(name)), "           ", get_unsigned_32bit(files[i]->size), "        ", mod_date, mod_time);
 			}
 	}
 
 	printf("\n%d files found.\n", count);
 	printf("Total space: %d KBytes\n", get_unsigned_16bit(dsk.bpb->number_of_sectors) / dsk.bpb->sectors_per_cluster);
 	printf("Free space: %d KBytes\n\n", get_free_clusters(free_clusters, &dsk));
+	free(dsk.buffer);
 }
 
 void delete_files(char *filename, char *filelist[], int filecount, dsk_options_t*o)
@@ -496,7 +515,8 @@ void delete_files(char *filename, char *filelist[], int filecount, dsk_options_t
 
 	for (i = 0; i < no_of_files; i++)
 	{
-		char *name = get_filename_str(files[i]->filename, files[i]->ext);
+		char name[13];
+		get_filename_str(files[i]->filename, files[i]->ext, name);
 
 		if (multipattern_matches(filelist, filecount, name))
 		{
@@ -506,6 +526,7 @@ void delete_files(char *filename, char *filelist[], int filecount, dsk_options_t
 			delete_file(&dsk, files[i], true);
 		}
 	}
+	free(dsk.buffer);
 }
 
 void delete_file(msx_disk_t *dsk, file_entry_t *file, bool remove_from_dir)
@@ -518,7 +539,8 @@ void delete_file(msx_disk_t *dsk, file_entry_t *file, bool remove_from_dir)
 		int count;
 		int chain[MAX_DATA_CLUSTERS];
 
-		count = get_fat_chain(dsk->fat, chain, get_unsigned_16bit(file->start_cluster), 0);
+		count = get_fat_chain(dsk->fat, chain, get_unsigned_16bit(file->start_cluster), 0, 
+			dsk->data_clusters);
 
 		if (remove_from_dir)
 		{
@@ -616,51 +638,67 @@ void add_files(char *filename, char *filemask[], int maskcount, dsk_options_t*o)
 		d = NULL;
 		d = opendir(dir);
 
-		ent = NULL;
-
-		while ((ent = readdir(d)))
+		/* if the directory actually exists */
+		if (d)
 		{
-			if (ent)
+
+			ent = NULL;
+
+			while ((ent = readdir(d)))
 			{
-				if (pattern_matches(ent->d_name, mask))
+				if (ent)
 				{
-					char fullname[255];
-					printf("Adding %s...\t", ent->d_name);
-					strcpy(fullname, dir);
-					strcat(fullname, path_separator);
-					strcat(fullname, ent->d_name);
-					switch (add_file(&dsk, fullname, o))
+					if (pattern_matches(ent->d_name, mask))
 					{
-						case 0:
-							printf("Ok\n");
-							break;
-						case E_ADD_ROOT_DIR_FULL:
-							printf("Root directory is full. Program cannot continue.\n\n");
-							return;
-							break;
-						case E_ADD_ROOT_NO_FREE_SPACE:
-							printf("No enough free space.\n");
-							break;
-						case E_ADD_OPEN:
-							printf("Error opening %s. (errno=%d)\n", ent->d_name, errno);
-							break;
-						case E_ADD_FILE_NOT_FOUND:
-							printf("File not found.\n");
-							break;
-						case E_ADD_FILE_IS_IMAGE:
-							printf("File is the disk image. Skipping...\n");
-							break;
-						case E_ADD_LONG_NAME:
-							printf("Long name not supported.\n");
-							break;
+						char fullname[255];
+						printf("Adding %s...\t", ent->d_name);
+						strcpy(fullname, dir);
+						strcat(fullname, path_separator);
+						strcat(fullname, ent->d_name);
+						switch (add_file(&dsk, fullname, o))
+						{
+							case 0:
+								printf("Ok\n");
+								break;
+							case E_ADD_ROOT_DIR_FULL:
+								printf("Root directory is full. Program cannot continue.\n\n");
+								closedir(d);
+								free(dsk.buffer);
+								return;
+								break;
+							case E_ADD_ROOT_NO_FREE_SPACE:
+								printf("No enough free space.\n");
+								break;
+							case E_ADD_OPEN:
+								printf("Error opening %s. (errno=%d)\n", ent->d_name, errno);
+								break;
+							case E_ADD_FILE_NOT_FOUND:
+								printf("File not found.\n");
+								break;
+							case E_ADD_FILE_IS_IMAGE:
+								printf("File is the disk image. Skipping...\n");
+								break;
+							case E_ADD_LONG_NAME:
+								printf("Long name not supported.\n");
+								break;
+						}
+
 					}
 
 				}
-
 			}
+			closedir(d);
+		}
+		else 
+		{
+			printf("Error opening directory \"%s/\"\n", dir);
+			printf("\nThe operation was cancelled.\n\n");
+			free(dsk.buffer);
+			return;	
 		}
 	}
 	write_dsk(&dsk);
+	free(dsk.buffer);
 
 }
 /*
@@ -750,7 +788,8 @@ int add_file(msx_disk_t *dsk, char *filename, dsk_options_t*p)
 		/* get the current file's size and calculate */
 		/* the difference of clusters */
 		org_clusters_no = get_fat_chain(dsk->fat, org_fat_chain,
-			get_unsigned_16bit(dir_file->start_cluster), 0);
+			get_unsigned_16bit(dir_file->start_cluster), 0,
+			dsk->data_clusters);
 			
 		if ((free_clusters_count + org_clusters_no) >= new_size_in_clusters)
 		{
@@ -788,44 +827,54 @@ int add_file(msx_disk_t *dsk, char *filename, dsk_options_t*p)
 			
 			/* Finally add the file */
 			FILE *f = fopen(filename, "rb");
-			
-			/* set first cluster */
-			
-			set_unsigned_16bit(free_clusters[0], dir_file->start_cluster);
-			for (i = 0; i < new_size_in_clusters; i++)
+			if (f)
 			{
-
-				fread(dsk->data + (free_clusters[i] - 2) * bytes_per_cluster, bytes_per_cluster, 1, f);
-
-				set_fat12_cluster(free_clusters[i], 0xfff, dsk->fat, dsk->fat2);
-
-				if (i > 0)
+				/* set first cluster */
+				
+				set_unsigned_16bit(free_clusters[0], dir_file->start_cluster);
+				for (i = 0; i < new_size_in_clusters; i++)
 				{
-					set_fat12_cluster(free_clusters[i - 1], free_clusters[i], dsk->fat, dsk->fat2);
+
+					fread(dsk->data + (free_clusters[i] - 2) * bytes_per_cluster, bytes_per_cluster, 1, f);
+					
+					if (ferror(f)) {
+						return E_ADD_OPEN;
+					}
+
+					set_fat12_cluster(free_clusters[i], 0xfff, dsk->fat, dsk->fat2);
+
+					if (i > 0)
+					{
+						set_fat12_cluster(free_clusters[i - 1], free_clusters[i], dsk->fat, dsk->fat2);
+					}
 				}
-			}
-			
-			/* convert filename to uppercase */
-			for (i = 0; filename[i]; i++)
+				
+				/* convert filename to uppercase */
+				for (i = 0; filename[i]; i++)
+				{
+					if (isalpha((byte)filename[i]))
+						filename[i] = toupper(filename[i]);
+						/* ((byte)filename[i]); */
+				}
+
+				/* write name to directory */
+				set_filename_str(filename, dir_file);
+				
+				/* write size to directory */
+				set_unsigned_32bit(new_size_in_bytes, dir_file->size);
+				
+				/* write modified date to directory entry */
+				set_unsigned_16bit(file_date, dir_file->last_mod_date);
+				
+				/* write modified time to directory entry */
+				set_unsigned_16bit(file_time, dir_file->last_mod_time);
+
+				fclose(f);
+
+			} else
 			{
-				if (isalpha((byte)filename[i]))
-					filename[i] = toupper(filename[i]);
-					/* ((byte)filename[i]); */
+				return E_ADD_OPEN;
 			}
-
-			/* write name to directory */
-			set_filename_str(filename, dir_file);
-			
-			/* write size to directory */
-			set_unsigned_32bit(new_size_in_bytes, dir_file->size);
-			
-			/* write modified date to directory entry */
-			set_unsigned_16bit(file_date, dir_file->last_mod_date);
-			
-			/* write modified time to directory entry */
-			set_unsigned_16bit(file_time, dir_file->last_mod_time);
-
-			fclose(f);
 		}
 		else
 		{
@@ -883,7 +932,6 @@ void extract_files(char *filename, char *filemask[], int maskcount, dsk_options_
 {
 	msx_disk_t dsk;
 	file_entry_t *files[MAX_ROOT_ENTRIES];
-	char *dos_name;
 	int filecount;
 	int i;
 
@@ -903,15 +951,14 @@ void extract_files(char *filename, char *filemask[], int maskcount, dsk_options_
 
 	for (i = 0; i < filecount; i++)
 	{
-		char *name = get_filename_str(files[i]->filename, files[i]->ext);
-		if (multipattern_matches(filemask, maskcount, name))
+		char dos_name[13];
+		get_filename_str(files[i]->filename, files[i]->ext, dos_name);
+		if (multipattern_matches(filemask, maskcount, dos_name))
 		{
-
-			dos_name = get_filename_str(files[i]->filename, files[i]->ext);
 			extract_file(&dsk, files[i], dos_name);
 		}
 	}
-
+	free(dsk.buffer);
 }
 
 void debug_print_chain(int chain[], int count)
@@ -1070,7 +1117,9 @@ void extract_file(msx_disk_t *dsk, file_entry_t *file, char *dosname)
 
 		/* prepare the chain for maximum size in clusters (depending on the disk size)      */
 		/* populate the array with the chain of clusters */
-		count = get_fat_chain(dsk->fat, chain, get_unsigned_16bit(file->start_cluster), 0);
+		count = get_fat_chain(dsk->fat, chain,
+			get_unsigned_16bit(file->start_cluster), 0,
+			dsk->data_clusters);
 
 		bytes_per_cluster = get_unsigned_16bit(dsk->bpb->bytes_per_sector) * dsk->bpb->sectors_per_cluster;
 
@@ -1131,19 +1180,57 @@ void extract_file(msx_disk_t *dsk, file_entry_t *file, char *dosname)
 /*
    chain[] should be a array sized to the maximum number of cluster possible
  */
-int get_fat_chain(byte *fat, int chain[], int cluster, int count)
+int get_fat_chain(byte *fat, int chain[], int cluster, int count, const int clusters_size)
 {
 	int next_cluster;
+	int i;
 
+	/* Mininum cluster should be 2 */
+	if ( (cluster < 2) || (cluster > clusters_size + 1))
+	{
+		return count;
+	}
+
+	/* 
+		Initialize the chain during the first invocation to prevent
+		garbage
+	*/
+	if (count==0) {
+		for (i=0;i<clusters_size;i++)
+		{
+			chain[i] = 0;
+		}
+	}
+	/* 
+		check if already in the chain to prevent cycles
+	*/
+	for (i=0;i<count;i++)
+	{
+		if (chain[i] == cluster) 
+		{
+			return count;
+		}
+	}
 	/* add cluster */
 	chain[count++] = cluster;
 
+
+	/* 
+		Maximum expected value is data_clusters + 1
+		Reaching data_clusters means a malformed or corrupted
+		FAT
+	*/
+/* 	if (count == clusters_size)
+	{
+		return count;
+	}
+ */
 	next_cluster = get_fat12_cluster(cluster, fat);
 
 	if ((next_cluster > 0x001) && (next_cluster < 0xff0))
 	{
 
-		count = get_fat_chain(fat, chain, next_cluster, count);
+		count = get_fat_chain(fat, chain, next_cluster, count, clusters_size);
 
 	}
 
@@ -1151,25 +1238,28 @@ int get_fat_chain(byte *fat, int chain[], int cluster, int count)
 
 }
 
-char *print_filename(file_entry_t *f)
+void print_filename(file_entry_t *f, char *name)
 {
-	char *name = malloc(8 + 1 + 3 + 1);
-
 	memcpy(name, f->filename, 8);
 	name[8] = '.';
 	memcpy(name + 9, f->ext, 3);
 	name[12] = '\0';
-
-	return name;
-
 }
+/*
+	get_files()  Populates a file_entry_t array with all files
+	in the directory.
 
+	Input:
+		*files[]    : array to be populated with dir entries
+		*directory  : a pointer to the file directory in the disk image
+		include_vol : whether the VOLUME entry is included or not
+*/
 int get_files(file_entry_t *files[], byte *directory, bool include_vol)
 {
 
 	file_entry_t *file;
 	bool end = false;
-	int ix = 0, count = 0;
+	int i=0, ix = 0, count = 0;
 
 	/* file = (file_entry_t *)directory; */
 
@@ -1180,23 +1270,23 @@ int get_files(file_entry_t *files[], byte *directory, bool include_vol)
 		/* check if file is VOL name */
 		if ((!(file->attrib & ATTR_VOL)) || include_vol)
 		{
-		switch (*file->filename)
-		{
-			case 0:
-				end = true;
-				break;
-			case 0x2e:
-				break;
-			case 0xe5:
-				break;
-			default:
-				files[count++] = file;
-				break;
-		}
+			switch (*file->filename)
+			{
+				case 0:
+					end = true;
+					break;
+				case '.':	/* skip if self directory */
+					break;
+				case 0xe5:	/* skip if a deleted entry */
+					break;
+				default:
+					files[count++] = file;
+					break;
+			}
 		}
 		ix += sizeof(file_entry_t);
 
-	} while (!end);
+	} while (!end && (i++ < MAX_ROOT_ENTRIES));
 
 	return count;
 
@@ -1465,6 +1555,7 @@ bool dumpBootSector(char *filename, dsk_options_t*o)
 bool write_boot(char *filename, dsk_options_t*o)
 {
 	msx_disk_t dsk;
+	bool success;
 
 	if (access(filename, F_OK))
 	{
@@ -1484,7 +1575,9 @@ bool write_boot(char *filename, dsk_options_t*o)
 
 	write_boot_sector(dsk.buffer, o);
 
-	return write_dsk(&dsk);
+	success = write_dsk(&dsk);
+	free(dsk.buffer);
+	return success;
 }
 
 void write_boot_sector(byte *buffer, dsk_options_t*o)
@@ -1581,13 +1674,19 @@ bool write_dsk(msx_disk_t *dsk)
 	}
 	else
 	{
-		fwrite(dsk->buffer, (dsk->dt == single_sided) ? SS_SIZE : DS_SIZE, 1, outputFile);
+		if
+		(
+			fwrite(dsk->buffer, (dsk->dt == single_sided) ? SS_SIZE : DS_SIZE, 1, outputFile) != 
+			((dsk->dt == single_sided) ? SS_SIZE : DS_SIZE)
+		) 
+			{
+				fclose(outputFile);
+				return false;
+			}
 
-		/* flush output file */
-		fflush(outputFile);
-		fclose(outputFile);
+		/* flush and close output file */
 
-		return true;
+		return !fclose(outputFile);
 	}
 }
 
@@ -1621,7 +1720,9 @@ msx_disk_t read_dsk(char *file_name)
 		}
 		else
 		{
+			free(buffer);
 			db.buffer = NULL;
+			return db;
 		}
 
 		msx_disk_construct(&db);
@@ -1713,36 +1814,13 @@ void timestamp_to_tm(struct tm *st, file_entry_t *fe)
 
 }
 
-char *format_mod_date(struct tm *st)
+void format_mod_date(char *output, struct tm *st)
 {
-	char *output = malloc(11);
-
-	if (output != NULL)
-	{
-
-		sprintf(output, "%4d-%02d-%02d", 1900 + st->tm_year, st->tm_mon + 1, st->tm_mday);
-		return output;
-
-	}
-	else
-	{
-		return NULL;
-	}
+	sprintf(output, "%4d-%02d-%02d", 1900 + st->tm_year, st->tm_mon + 1, st->tm_mday);
 }
-char *format_mod_time(struct tm *st)
+void format_mod_time(char *output, struct tm *st)
 {
-	char *output = malloc(9);
-
-	if (output != NULL)
-	{
-		sprintf(output, "%02d:%02d", st->tm_hour, st->tm_min);	/* not showing secs */
-		return output;
-	}
-	else
-	{
-		return NULL;
-	}
-
+	sprintf(output, "%02d:%02d", st->tm_hour, st->tm_min);	/* not showing secs */
 }
 
 byte *get_buffer(disk_type dt)

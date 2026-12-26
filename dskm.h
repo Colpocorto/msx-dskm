@@ -49,7 +49,7 @@ typedef struct _stat st_stat;
 #define SS_SIZE 368640
 #define SEC_SIZE 512
 #define MAX_ROOT_ENTRIES 224
-#define MAX_DATA_CLUSTERS 360
+#define MAX_DATA_CLUSTERS 720
 #define APP_VER "1.0.0"
 #define APP_TITLE "DSKM - MSX disk image manipulator"
 #define DEL_CHAR 0xe5
@@ -141,8 +141,8 @@ typedef struct boot_sector_dos2 {
 } boot_sector_dos2_t;
 
 union boot_sector {
-	struct boot_sector_dos1 dos1;
-	struct boot_sector_dos2 dos2;
+	boot_sector_dos1_t dos1;
+	boot_sector_dos2_t dos2;
 };
 
 typedef struct file_entry {
@@ -164,62 +164,62 @@ typedef struct file_entry {
 
 /* Function prototypes */
 
-int				add_file(struct msx_disk *dsk, char *filename, struct dsk_options *p);
-void 			add_files(char *filename, char *filemask[], int maskcount, struct dsk_options *o);
-bool			ask_confirmation(struct dsk_options *o);
+int				add_file(msx_disk_t *dsk, char *filename, dsk_options_t *p);
+void 			add_files(char *filename, char *filemask[], int maskcount, dsk_options_t *o);
+bool			ask_confirmation(dsk_options_t *o);
 bool 			pattern_matches(char *filename, char *mask);
-bool 			create_dsk(char *filename, struct dsk_options *o);
+bool 			create_dsk(char *filename, dsk_options_t *o);
 void 			debug_print_chain(int chain[], int count);
-void 			delete_file(struct msx_disk *dsk, struct file_entry *file, bool remove_from_dir);
-void 			delete_files(char *filename, char *filelist[], int filecount, struct dsk_options *o);
-bool 			dumpBootSector(char *filename, struct dsk_options *o);
-void 			extract_file(struct msx_disk *dsk, struct file_entry *file, char *dosname);
-char 			*format_mod_date(struct tm *st);
-char 			*format_mod_time(struct tm *st);
-void 			extract_files(char *filename, char *filemask[], int filecount, struct dsk_options *o);
+void 			delete_file(msx_disk_t *dsk, file_entry_t *file, bool remove_from_dir);
+void 			delete_files(char *filename, char *filelist[], int filecount, dsk_options_t *o);
+bool 			dumpBootSector(char *filename, dsk_options_t *o);
+void 			extract_file(msx_disk_t *dsk, file_entry_t *file, char *dosname);
+void 			format_mod_date(char *output, struct tm *st);
+void 			format_mod_time(char *output, struct tm *st);
+void 			extract_files(char *filename, char *filemask[], int filecount, dsk_options_t *o);
 BPB_t			*get_bpb(byte *buffer);
 byte 			*get_buffer(disk_type dt);
 byte 			*get_data(byte *buffer, BPB_t *bpb);
 int 			get_fat12_cluster(int cluster, byte *fat);
-int 			get_fat_chain(byte *fat, int chain[], int cluster, int count);
+int 			get_fat_chain(byte *fat, int chain[], int cluster, int count, const int cluster_size);
 int 			get_file_size(char *file_name);
-char 			*get_filename_str(byte *file, byte *ext);
-int 			get_files(struct file_entry *files[], byte *directory, bool include_vol);
+void 			get_filename_str(byte *file, byte *ext, char *output);
+int 			get_files(file_entry_t *files[], byte *directory, bool include_vol);
 byte 			*get_first_fat(byte *buffer, BPB_t *bpb);
-int 			get_free_clusters(int clusters[], struct msx_disk *dsk);
-file_entry_t	*get_free_entry(struct msx_disk *dsk);
+int 			get_free_clusters(int clusters[], msx_disk_t *dsk);
+file_entry_t	*get_free_entry(msx_disk_t *dsk);
 int 			get_mod_date(char *file_name);
 int 			get_mod_time(char *file_name);
 byte 			*get_root_dir(byte *buffer, BPB_t *bpb);
 byte 			*get_second_fat(byte *buffer, BPB_t *bpb);
 int 			get_unsigned_16bit(byte *p);
 int 			get_unsigned_32bit(byte *p);
-file_entry_t	*get_vol(struct msx_disk *dsk);
-int 			get_vol_name(struct msx_disk *dsk, char *output);
+file_entry_t	*get_vol(msx_disk_t *dsk);
+int 			get_vol_name(msx_disk_t *dsk, char *output);
 byte 			*get_OEM_name(byte *buffer);
 void 			change_vol_name(char *filename);
 int				is_same_file(const char *archivename, const char *filename);
 bool 			is_valid_83(char *filename);
 void 			list_files(char *filename, char *filelist[], int filecount);
-void 			msx_disk_construct(struct msx_disk *dsk);
+void 			msx_disk_construct(msx_disk_t *dsk);
 bool 			multipattern_matches(char *maskList[], int filecount, char *filename);
-char 			*print_filename(struct file_entry *f);
+void 			print_filename(file_entry_t *f, char *output);
 int 			populate_file_args(char *argv[], int argc, char *fargs[]);
-int				populate_option_args(char *argv[], int argc, struct dsk_options *o);
+int				populate_option_args(char *argv[], int argc, dsk_options_t *o);
 msx_disk_t		read_dsk(char *file_name);
-file_entry_t	*search_file(struct file_entry *files[], int count, char *file_name);
+file_entry_t	*search_file(file_entry_t *files[], int count, char *file_name);
 void 			set_fat12_cluster(int cluster, int value, byte *fat, byte *fat2);
-void 			set_filename_str(char *dosname, struct file_entry *file);
+void 			set_filename_str(char *dosname, file_entry_t *file);
 void 			set_unsigned_16bit(int value, byte *p);
 void 			set_unsigned_32bit(int value, byte *p);
 char 			*_strdup(const char *str1);
-void 			timestamp_to_tm(struct tm *st, struct file_entry *fe);
+void 			timestamp_to_tm(struct tm *st, file_entry_t *fe);
 void 			title(void);
 void 			usage(void);
 char 			*wildcard_to_regex(char *pattern);
-bool 			write_boot(char *filename, struct dsk_options *o);
-void 			write_boot_sector(byte *buffer, struct dsk_options *o);
-void 			write_dos2_serial(struct msx_disk *dsk);
-bool 			write_dsk(struct msx_disk *dsk);
-void			write_vol_name(char *dosname, struct file_entry *file);
+bool 			write_boot(char *filename, dsk_options_t *o);
+void 			write_boot_sector(byte *buffer, dsk_options_t *o);
+void 			write_dos2_serial(msx_disk_t *dsk);
+bool 			write_dsk(msx_disk_t *dsk);
+void			write_vol_name(char *dosname, file_entry_t *file);
 
